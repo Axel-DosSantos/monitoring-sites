@@ -156,10 +156,15 @@ python build_static.py
 | Site DOWN                    | support + axel                       |
 | SSL expire < 7 jours         | support + axel (priorite haute)      |
 | SSL expire 7-30 jours        | support + axel                       |
+| SSL Let's Encrypt            | support + axel, a partir de J-10     |
 | NDD expire < 7 jours         | support + axel (priorite haute)      |
 | NDD expire 7-30 jours        | support + axel                       |
 | Backup > 40 jours            | support + axel                       |
 | PHP en fin de vie (<= 8.0)   | support + axel                       |
+
+Les certificats Let's Encrypt se renouvellent seuls vers J-30 : une alerte a J-10
+signifie que le renouvellement automatique a echoue. Seuil et emetteurs concernes :
+`AUTO_RENEW_WARN_DAYS` et `AUTO_RENEW_ISSUERS` dans `checks/ssl_check.py`.
 
 L'alerte NDD de `mairie-vimpelles.fr` pour l'echeance WHOIS du `2026-11-02`
 est suspendue : le renouvellement OVH a ete paye le 26 octobre 2026.

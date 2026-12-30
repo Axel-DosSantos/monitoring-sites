@@ -38,6 +38,42 @@ def test_next_alert_tiers():
     print("  test_next_alert_tiers OK")
 
 
+def test_lets_encrypt_seuil_j10():
+    from checks.ssl_check import ssl_warn_days
+    assert ssl_warn_days("Let's Encrypt") == 10
+    assert ssl_warn_days("Sectigo Limited") == 30 and ssl_warn_days(None) == 30
+    assert ssl_warn_days("Let's Encrypt", 5) == 5
+    exp = "2026-11-30"
+    assert bs.next_alert(exp, 25, 10) == ("Email J-10", "2026-11-20")
+    assert bs.next_alert(exp, 12, 10) == ("Email J-10", "2026-11-20")
+    assert bs.next_alert(exp, 10, 10) == ("Emails quotidiens des J-7", "2026-11-23")
+    sites = [{"client": n, "domaine": n, "url": f"https://{n}", "ssl_issuer": iss,
+              "ssl_expires_iso": "2026-10-25"}
+             for n, iss in (("le.fr", "Let's Encrypt"), ("payant.fr", "Sectigo Limited"))]
+    items, _ = bs.build_echeances(sites, [], TODAY)
+    assert {i["name"]: i["status"] for i in items} == {"le.fr": "ok", "payant.fr": "warning"}
+    print("  test_lets_encrypt_seuil_j10 OK")
+
+
+def test_check_ssl_statut_selon_emetteur():
+    from datetime import datetime, timedelta, timezone
+    from unittest import mock
+    from checks import ssl_check
+
+    def statut(issuer, days):
+        exp = datetime.now(timezone.utc) + timedelta(days=days, hours=1)
+        cert = {"notAfter": exp.strftime("%b %d %H:%M:%S %Y GMT"),
+                "issuer": ((("organizationName", issuer),),)}
+        with mock.patch.object(ssl_check.ssl, "create_default_context") as ctx:
+            sock = ctx.return_value.wrap_socket.return_value.__enter__.return_value
+            sock.getpeercert.return_value = cert
+            return ssl_check.check_ssl("https://x.fr")[0]
+
+    assert [statut("Let's Encrypt", d) for d in (30, 11, 10, 7)] == ["ok", "ok", "warning", "critical"]
+    assert [statut("Sectigo Limited", d) for d in (31, 30, 7)] == ["ok", "warning", "critical"]
+    print("  test_check_ssl_statut_selon_emetteur OK")
+
+
 def test_build_echeances_dedup_and_mute():
     sites = [
         # deux lignes Excel vers la meme URL -> une seule echeance SSL
@@ -111,6 +147,8 @@ def test_rdap_parse_and_refresh():
 if __name__ == "__main__":
     test_exclusions_match()
     test_next_alert_tiers()
+    test_lets_encrypt_seuil_j10()
+    test_check_ssl_statut_selon_emetteur()
     test_build_echeances_dedup_and_mute()
     test_sanitize_gandi_recomputes_stale_days()
     test_rdap_parse_and_refresh()

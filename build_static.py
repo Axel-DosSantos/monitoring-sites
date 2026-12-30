@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import history
+from checks.ssl_check import ssl_warn_days
 from exclusions import load_exclusions, match as match_exclusion, host_of
 
 BASE_DIR        = Path(__file__).parent
@@ -52,9 +53,11 @@ def _status_for(days: int | None, warn: int = 30) -> str:
     return "ok"
 
 
-def next_alert(expires_iso: str, days: int) -> tuple[str, str | None]:
+def next_alert(expires_iso: str, days: int, warn: int = 30) -> tuple[str, str | None]:
     """Prochain email prevu selon la politique de history.py (J-30, J-15, quotidien J-7).
 
+    `warn` : seuil de la premiere alerte (10 pour les certificats Let's Encrypt,
+    renouveles automatiquement).
     Retourne (libelle, date_iso_ou_None).
     """
     exp = date.fromisoformat(expires_iso[:10])
@@ -62,14 +65,14 @@ def next_alert(expires_iso: str, days: int) -> tuple[str, str | None]:
         return "Expire", None
     if days <= 7:
         return "Email quotidien en cours", None
-    if days <= 15:
+    if days <= min(15, warn):
         d = exp - timedelta(days=7)
         return "Emails quotidiens des J-7", d.isoformat()
-    if days <= 30:
+    if days <= warn:
         d = exp - timedelta(days=15)
         return "Email J-15", d.isoformat()
-    d = exp - timedelta(days=30)
-    return "Email J-30", d.isoformat()
+    d = exp - timedelta(days=warn)
+    return f"Email J-{warn}", d.isoformat()
 
 
 def build_echeances(sites: list[dict], gandi: list[dict], today: date) -> tuple[list[dict], int]:
@@ -102,6 +105,7 @@ def build_echeances(sites: list[dict], gandi: list[dict], today: date) -> tuple[
             items[(kind, host)] = {
                 "kind": kind, "name": host, "client": s.get("client"),
                 "expires_iso": iso, "days": days, "autorenew": None, "source": "site",
+                "warn": ssl_warn_days(s.get("ssl_issuer")) if kind == "ssl" else 30,
             }
 
     for d in gandi:
@@ -129,8 +133,9 @@ def build_echeances(sites: list[dict], gandi: list[dict], today: date) -> tuple[
     for it in items.values():
         if it["days"] > HORIZON_DAYS:
             continue
-        label, when = next_alert(it["expires_iso"], it["days"])
-        it["status"] = _status_for(it["days"])
+        warn = it.pop("warn", 30)
+        label, when = next_alert(it["expires_iso"], it["days"], warn)
+        it["status"] = _status_for(it["days"], warn)
         it["next_label"] = label
         it["next_date"] = when
         out.append(it)
@@ -412,7 +417,7 @@ h1{margin:0 0 4px;font-size:22px}
 
 <!-- Panel Echeances -->
 <div id="panel-ech" class="tab-panel active">
-  <div class="ech-intro">Certificats SSL et noms de domaine qui expirent dans les __HORIZON__ prochains jours, avec le prochain email prevu (J-30, J-15, puis quotidien a partir de J-7).</div>
+  <div class="ech-intro">Certificats SSL et noms de domaine qui expirent dans les __HORIZON__ prochains jours, avec le prochain email prevu (J-30, J-15, puis quotidien a partir de J-7). Certificats Let's Encrypt (renouvellement auto) : a partir de J-10 seulement.</div>
   __STALE_BANNER__
   <div id="ech"></div>
 </div>

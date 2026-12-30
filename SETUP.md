@@ -227,6 +227,7 @@ d'alerte réelle). Les alertes activées sont :
 | Site DOWN                    | oui, support + axel           |
 | SSL < 7 jours                | oui, priorité haute           |
 | SSL 7-30 jours               | oui                           |
+| SSL Let's Encrypt            | oui, a partir de J-10         |
 | NDD < 7 jours                | oui, priorité haute           |
 | NDD 7-30 jours               | oui                           |
 | Backup > 40 jours            | oui (si BACKUP_STATUS_URL OK) |
